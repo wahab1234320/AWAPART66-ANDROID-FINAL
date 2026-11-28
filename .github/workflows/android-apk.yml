@@ -1,5 +1,4 @@
-
-name: AWAPART66 v266 FINAL BUILD
+name: AWAPART66 v272 FINAL BUILD
 
 on:
   workflow_dispatch:
@@ -39,10 +38,10 @@ jobs:
       - name: Validate version and SDK
         run: |
           set -e
-          grep -F "versionName '2.6.6'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+47$' app/build.gradle
+          grep -F "versionName '2.7.2'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+48$' app/build.gradle
           test -d "$ANDROID_HOME/platforms/android-35"
-          echo "AWAPART66 V266 SOURCE OK"
+          echo "AWAPART66 V272 SOURCE OK"
 
       - name: Build test APK
         if: ${{ !inputs.release }}
@@ -53,7 +52,7 @@ jobs:
         if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-v266-TEST-APK
+          name: AWAPART66-v272-TEST-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -64,6 +63,7 @@ jobs:
           AW66_STORE_PASSWORD: ${{ secrets.AW66_STORE_PASSWORD }}
           AW66_KEY_ALIAS: ${{ secrets.AW66_KEY_ALIAS }}
           AW66_KEY_PASSWORD: ${{ secrets.AW66_KEY_PASSWORD }}
+
         run: |
           set -euo pipefail
 
@@ -94,13 +94,13 @@ jobs:
           test -n "$SIGNER"
           "$SIGNER" verify --verbose "$APK"
 
-          echo "AWAPART66 V266 FINAL BUILD SUCCESS"
+          echo "AWAPART66 V272 FINAL BUILD SUCCESS"
 
       - name: Upload final APK and AAB
         if: ${{ inputs.release }}
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-v266-SIGNED-FINAL
+          name: AWAPART66-v272-SIGNED-FINAL
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
