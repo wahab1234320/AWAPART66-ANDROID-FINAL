@@ -1,108 +1,56 @@
-name: AWAPART66 v272 FINAL BUILD
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
 
-on:
-  workflow_dispatch:
-    inputs:
-      release:
-        description: Build signed APK and AAB
-        type: boolean
-        default: true
+dependencies {
+    implementation 'androidx.activity:activity-ktx:1.10.0'
+}
 
-permissions:
-  contents: read
+android {
+    namespace 'id.co.awapart66.app'
+    compileSdk 35
 
-jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    defaultConfig {
+        applicationId 'id.co.awapart66.app'
+        minSdk 23
+        targetSdk 35
+        versionCode 48
+        versionName '2.7.2'
+    }
 
-    defaults:
-      run:
-        working-directory: android
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
 
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
+def signingVars = [
+    'AW66_KEYSTORE_PATH',
+    'AW66_STORE_PASSWORD',
+    'AW66_KEY_ALIAS',
+    'AW66_KEY_PASSWORD'
+]
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+if (signingVars.every { System.getenv(it) }) {
+    android {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv('AW66_KEYSTORE_PATH'))
+                storePassword System.getenv('AW66_STORE_PASSWORD')
+                keyAlias System.getenv('AW66_KEY_ALIAS')
+                keyPassword System.getenv('AW66_KEY_PASSWORD')
+            }
+        }
 
-      - name: Validate version and SDK
-        run: |
-          set -e
-          grep -F "versionName '2.7.2'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+48$' app/build.gradle
-          test -d "$ANDROID_HOME/platforms/android-35"
-          echo "AWAPART66 V272 SOURCE OK"
-
-      - name: Build test APK
-        if: ${{ !inputs.release }}
-        run: |
-          gradle --no-daemon clean :app:assembleDebug --stacktrace
-
-      - name: Upload test APK
-        if: ${{ !inputs.release }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: AWAPART66-v272-TEST-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-
-      - name: Build signed APK and AAB
-        if: ${{ inputs.release }}
-        env:
-          KEYSTORE_B64: ${{ secrets.AW66_KEYSTORE_B64 }}
-          AW66_STORE_PASSWORD: ${{ secrets.AW66_STORE_PASSWORD }}
-          AW66_KEY_ALIAS: ${{ secrets.AW66_KEY_ALIAS }}
-          AW66_KEY_PASSWORD: ${{ secrets.AW66_KEY_PASSWORD }}
-
-        run: |
-          set -euo pipefail
-
-          : "${KEYSTORE_B64:?Missing keystore}"
-          : "${AW66_STORE_PASSWORD:?Missing store password}"
-          : "${AW66_KEY_ALIAS:?Missing key alias}"
-          : "${AW66_KEY_PASSWORD:?Missing key password}"
-
-          umask 077
-          export AW66_KEYSTORE_PATH="$RUNNER_TEMP/aw66-release.jks"
-
-          trap 'rm -f "$AW66_KEYSTORE_PATH"' EXIT
-
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$AW66_KEYSTORE_PATH"
-
-          gradle --no-daemon clean :app:assembleRelease :app:bundleRelease --stacktrace
-
-          APK=app/build/outputs/apk/release/app-release.apk
-          AAB=app/build/outputs/bundle/release/app-release.aab
-
-          test -s "$APK"
-          test -s "$AAB"
-
-          jarsigner -verify "$AAB"
-
-          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-
-          test -n "$SIGNER"
-          "$SIGNER" verify --verbose "$APK"
-
-          echo "AWAPART66 V272 FINAL BUILD SUCCESS"
-
-      - name: Upload final APK and AAB
-        if: ${{ inputs.release }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: AWAPART66-v272-SIGNED-FINAL
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 30
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
