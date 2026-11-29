@@ -39,9 +39,9 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var failed = false
 
-    private val host = "staging.awapart66.com"
-    private val homeUrl = "https://staging.awapart66.com/portal.html"
-    private val customerUrl = "https://staging.awapart66.com/customer.html"
+    private val host = "awapart66.com"
+    private val homeUrl = "https://awapart66.com/portal.html"
+    private val customerUrl = "https://awapart66.com/customer.html"
 
     private val navy = Color.rgb(17, 29, 51)
     private val gold = Color.rgb(198, 154, 66)
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
     private var checking = false
     private var downloadId = -1L
     private val prefs by lazy { getSharedPreferences("aw66_ui", MODE_PRIVATE) }
-    private val apkUrl = "https://staging.awapart66.com/download/awapart66.apk"
+    private val apkUrl = "https://awapart66.com/download/awapart66.apk"
 
     private fun openHome() {
         webView.visibility = View.GONE
@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
             var latest = 0
             var error = false
             try {
-                val c = java.net.URL("https://staging.awapart66.com/download/version.json").openConnection() as javax.net.ssl.HttpsURLConnection
+                val c = java.net.URL("https://awapart66.com/download/version.json").openConnection() as javax.net.ssl.HttpsURLConnection
                 try {
                     c.connectTimeout = 7000; c.readTimeout = 7000; c.instanceFollowRedirects = false
                     check(c.responseCode == 200)
@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
                 webView.evaluateJavascript(
                     """
                     (async()=>{
-                        if(location.origin!=='https://staging.awapart66.com')return;
+                        if(location.origin!=='https://awapart66.com')return;
 
                         const device=$t;
                         if(!device)return;
