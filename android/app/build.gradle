@@ -1,10 +1,13 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services'
 }
 
 dependencies {
     implementation 'androidx.activity:activity-ktx:1.10.0'
+    implementation platform('com.google.firebase:firebase-bom:34.0.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }
 
 android {
@@ -15,8 +18,8 @@ android {
         applicationId 'id.co.awapart66.app'
         minSdk 23
         targetSdk 35
-        versionCode 48
-        versionName '2.7.2'
+        versionCode 49
+        versionName '2.7.4'
     }
 
     compileOptions {
