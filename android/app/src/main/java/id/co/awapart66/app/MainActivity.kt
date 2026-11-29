@@ -51,6 +51,31 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+                if (applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        ) {
+            com.google.firebase.messaging.FirebaseMessaging
+                .getInstance().token
+                .addOnSuccessListener { token ->
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("FCM Test Token")
+                        .setMessage(token)
+                        .setPositiveButton("Salin Token") { _, _ ->
+                            val clipboard = getSystemService(
+                                android.content.Context.CLIPBOARD_SERVICE
+                            ) as android.content.ClipboardManager
+
+                            clipboard.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "FCM Token", token
+                                )
+                            )
+                        }
+                        .setNegativeButton("Tutup", null)
+                        .show()
+                }
+        }
+
                 val notificationManager = getSystemService(
             android.content.Context.NOTIFICATION_SERVICE
         ) as android.app.NotificationManager
