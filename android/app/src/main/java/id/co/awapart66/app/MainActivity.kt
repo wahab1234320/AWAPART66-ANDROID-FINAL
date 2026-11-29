@@ -51,6 +51,31 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+                val notificationManager = getSystemService(
+            android.content.Context.NOTIFICATION_SERVICE
+        ) as android.app.NotificationManager
+
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val channel = android.app.NotificationChannel(
+                "awapart_notifications",
+                "AWAPART 66 Notifications",
+                android.app.NotificationManager.IMPORTANCE_HIGH
+            )
+            channel.enableVibration(true)
+            notificationManager.createNotificationChannel(channel)
+        }
+
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                6601
+            )
+        }
+
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
