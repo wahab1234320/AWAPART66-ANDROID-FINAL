@@ -39,9 +39,9 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var failed = false
 
-    private val host = "awapart66.com"
-    private val homeUrl = "https://awapart66.com/portal.html"
-    private val customerUrl = "https://awapart66.com/customer.html"
+    private val host = "staging.awapart66.com"
+    private val homeUrl = "https://staging.awapart66.com/portal.html"
+    private val customerUrl = "https://staging.awapart66.com/customer.html"
 
     private val navy = Color.rgb(17, 29, 51)
     private val gold = Color.rgb(198, 154, 66)
@@ -52,21 +52,108 @@ class MainActivity : ComponentActivity() {
     private fun dp(n: Int) =
         (n * resources.displayMetrics.density + 0.5f).toInt()
 
+    private lateinit var landing: android.widget.ScrollView
+    private var checking = false
+    private var downloadId = -1L
+    private val prefs by lazy { getSharedPreferences("aw66_ui", MODE_PRIVATE) }
+    private val apkUrl = "https://staging.awapart66.com/download/awapart66.apk"
+
     private fun openHome() {
-        AlertDialog.Builder(this)
-            .setTitle("AWAPART 66 PRO")
-            .setItems(
-                arrayOf(
-                    "Super Admin / Admin / Owner",
-                    "Customer"
-                )
-            ) { _, which ->
-                webView.loadUrl(
-                    if (which == 0) homeUrl else customerUrl
-                )
+        webView.visibility = View.GONE
+        progress.visibility = View.GONE
+        offline.visibility = View.GONE
+        header.visibility = View.GONE
+        landing.visibility = View.VISIBLE
+    }
+
+    private fun enter(url: String, role: String) {
+        prefs.edit().putString("last_role", role).apply()
+        landing.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        webView.loadUrl(url)
+    }
+
+    private fun makeLanding(): android.widget.ScrollView {
+        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        fun label(value: String, size: Float, color: Int) {
+            panel.addView(TextView(this).apply {
+                text = value; textSize = size; setTextColor(color)
+                gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8))
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        fun action(value: String, primary: Boolean = false, click: () -> Unit) {
+            panel.addView(android.widget.Button(this).apply {
+                text = value; isAllCaps = false; textSize = 16f
+                setTextColor(if (primary) navy else Color.WHITE)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (primary) gold else Color.rgb(35, 50, 77)); cornerRadius = dp(14).toFloat()
+                }
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(12) })
+        }
+        panel.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.logo); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(88), dp(88)))
+        label("AWAPART 66 PRO", 28f, gold)
+        label("Hunian nyaman, mudah dan terpercaya", 16f, Color.WHITE)
+        label("Harian • Mingguan • Bulanan", 14f, Color.LTGRAY)
+        action("Cari Apartemen • Customer", true) { enter(customerUrl, "Customer") }
+        action("Owner Property") { enter(homeUrl, "Owner") }
+        action("Admin & Super Admin") { enter(homeUrl, "Admin") }
+        label("Akses terakhir: " + (prefs.getString("last_role", "-") ?: "-"), 13f, Color.LTGRAY)
+        action("Periksa pembaruan") { checkUpdate(true) }
+        action("Bantuan WhatsApp") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/6285785402106"))) } catch (_: Exception) {} }
+        label("Anda nyaman kami senang", 15f, gold)
+        label("PT AWAPART SUKSES BERSAMA • 2.7.43", 12f, Color.LTGRAY)
+        scroll.addView(panel)
+        return scroll
+    }
+
+    private fun checkUpdate(manual: Boolean = false) {
+        if (checking) return
+        checking = true
+        Thread {
+            var latest = 0
+            var error = false
+            try {
+                val c = java.net.URL("https://staging.awapart66.com/download/version.json").openConnection() as javax.net.ssl.HttpsURLConnection
+                try {
+                    c.connectTimeout = 7000; c.readTimeout = 7000; c.instanceFollowRedirects = false
+                    check(c.responseCode == 200)
+                    val data = c.inputStream.bufferedReader().use { it.readText() }
+                    latest = org.json.JSONObject(data).getInt("versionCode")
+                } finally { c.disconnect() }
+            } catch (_: Exception) { error = true }
+            runOnUiThread {
+                checking = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (latest > packageManager.getPackageInfo(packageName, 0).versionCode) AlertDialog.Builder(this)
+                    .setTitle("Pembaruan tersedia")
+                    .setMessage("Versi terbaru AWAPART 66 tersedia. Unduh dan pasang pembaruan resmi.")
+                    .setPositiveButton("Update sekarang") { _, _ -> downloadUpdate() }
+                    .setNegativeButton("Nanti saja", null).show()
+                else if (manual) Toast.makeText(this, if (error) "Gagal memeriksa versi. Coba lagi." else "Aplikasi sudah terbaru", Toast.LENGTH_LONG).show()
             }
-            .setCancelable(false)
-            .show()
+        }.start()
+    }
+
+    private fun downloadUpdate() {
+        try {
+            val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val request = android.app.DownloadManager.Request(Uri.parse(apkUrl))
+                .setTitle("AWAPART 66 PRO")
+                .setDescription("Pembaruan aplikasi resmi")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "awapart66-" + System.currentTimeMillis() + ".apk")
+            downloadId = manager.enqueue(request)
+            Toast.makeText(this, "Unduhan dimulai. Lihat progres di notifikasi Android.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unduhan gagal. Coba lagi melalui Periksa pembaruan.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private val pushSync = object : Runnable {
@@ -90,7 +177,7 @@ class MainActivity : ComponentActivity() {
                 webView.evaluateJavascript(
                     """
                     (async()=>{
-                        if(location.origin!=='https://awapart66.com')return;
+                        if(location.origin!=='https://staging.awapart66.com')return;
 
                         const device=$t;
                         if(!device)return;
@@ -177,6 +264,7 @@ class MainActivity : ComponentActivity() {
 
         handler.removeCallbacks(pushSync)
         handler.post(pushSync)
+        checkUpdate()
     }
 
     override fun onPause() {
@@ -270,7 +358,7 @@ class MainActivity : ComponentActivity() {
                 nav.visibility = View.GONE
                 header.visibility = View.GONE
                 offline.visibility = View.GONE
-                progress.visibility = View.VISIBLE
+                progress.visibility = if (landing.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             }
 
             override fun onReceivedSslError(
@@ -491,6 +579,10 @@ class MainActivity : ComponentActivity() {
 
         layout.addView(offline)
 
+        landing = makeLanding()
+        landing.visibility = View.GONE
+        layout.addView(landing, LinearLayout.LayoutParams(-1, 0, 1f))
+
         layout.addView(
             webView,
             LinearLayout.LayoutParams(-1, 0, 1f)
@@ -527,6 +619,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showOffline() {
+
+        if (landing.visibility == View.VISIBLE) return
 
         failed = true
 
@@ -584,10 +678,12 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Use Android back dispatcher in a future update")
     override fun onBackPressed() {
 
-        if (webView.canGoBack()) {
+        if (landing.visibility == View.VISIBLE) {
+            super.onBackPressed()
+        } else if (webView.canGoBack()) {
             webView.goBack()
         } else {
-            super.onBackPressed()
+            openHome()
         }
     }
 }
