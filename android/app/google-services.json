@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "963078349083",
+    "project_id": "awapart66-pro",
+    "storage_bucket": "awapart66-pro.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:963078349083:android:a21d11491f8f5548a533be",
+        "android_client_info": {
+          "package_name": "id.co.awapart66.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnPI5hVcJHBUA3dTdx1ymnOI7nW4SgpG0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
