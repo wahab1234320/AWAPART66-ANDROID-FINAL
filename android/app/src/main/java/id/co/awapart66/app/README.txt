@@ -1,0 +1,1 @@
+Apply only on separate staging branch. Debug APK uses existing applicationId; may conflict with installed production APK. Use separate test device/profile. Build not executed locally. Logout relies on server session revocation; test before release. Token registration polls while foreground. No production deployment.
