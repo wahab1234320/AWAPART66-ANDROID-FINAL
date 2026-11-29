@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private val handler = Handler(Looper.getMainLooper())
     private var failed = false
-    private val host = "awapart66.com"
+    private val host = "staging.awapart66.com"
     private lateinit var chooser: LinearLayout
     private lateinit var roleBar: LinearLayout
     private var access = ""
@@ -43,39 +43,40 @@ class MainActivity : ComponentActivity() {
     private val navy = Color.rgb(17,29,51)
     private val gold = Color.rgb(198,154,66)
     private fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
-    private val homeUrl = "https://awapart66.com/"
-    private fun openHome() { webView.loadUrl(homeUrl) }
+    private val homeUrl = "https://staging.awapart66.com/portal-v2741.html"
+    private fun openHome() {
+        AlertDialog.Builder(this).setTitle("AWAPART 66 STAGING")
+            .setItems(arrayOf("Super Admin / Admin / Owner", "Customer")) { _, which ->
+                webView.loadUrl(if (which == 0) homeUrl else "https://staging.awapart66.com/customer-v2741.html")
+            }.setCancelable(false).show()
+    }
+    private var fcmToken = ""
+    private val pushSync = object : Runnable {
+        override fun run() {
+            val uri = Uri.parse(webView.url ?: "")
+            if (uri.scheme == "https" && uri.host == host && uri.port in listOf(-1,443) && uri.path in listOf("/portal-v2741.html", "/customer-v2741.html")) {
+                val t = org.json.JSONObject.quote(fcmToken)
+                webView.evaluateJavascript("""(async()=>{if(location.origin!=='https://staging.awapart66.com')return;const device=$t;if(!device)return;let a;try{a=location.pathname.includes('customer')?{role:'customer',token:localStorage.getItem('aw66.customer')}:JSON.parse(localStorage.getItem('aw66.portal.'+(new URLSearchParams(location.search).get('access')||'default'))||'null')}catch{return}if(!a?.token||!['admin','owner','customer'].includes(a.role))return;const panel=document.getElementById(a.role==='customer'?'accountDashboard':'appPanel');if(!panel||panel.hidden||panel.classList.contains('hidden'))return;const key=a.token+'|'+device;if(window.__awPushKey===key||window.__awPushBusy)return;window.__awPushBusy=true;try{const r=await fetch('/api/'+a.role+'/push/register',{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify({token:device})});if(r.ok)window.__awPushKey=key;}finally{window.__awPushBusy=false}})().catch(()=>{})""", null)
+            }
+            handler.postDelayed(this, 5000)
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken = it }
+        handler.removeCallbacks(pushSync)
+        handler.post(pushSync)
+    }
+    override fun onPause() {
+        handler.removeCallbacks(pushSync)
+        super.onPause()
+    }
     private val uploadRequest = 6102
 
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-                if (applicationInfo.flags and
-            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        ) {
-            com.google.firebase.messaging.FirebaseMessaging
-                .getInstance().token
-                .addOnSuccessListener { token ->
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle("FCM Test Token")
-                        .setMessage(token)
-                        .setPositiveButton("Salin Token") { _, _ ->
-                            val clipboard = getSystemService(
-                                android.content.Context.CLIPBOARD_SERVICE
-                            ) as android.content.ClipboardManager
-
-                            clipboard.setPrimaryClip(
-                                android.content.ClipData.newPlainText(
-                                    "FCM Token", token
-                                )
-                            )
-                        }
-                        .setNegativeButton("Tutup", null)
-                        .show()
-                }
-        }
-
                 val notificationManager = getSystemService(
             android.content.Context.NOTIFICATION_SERVICE
         ) as android.app.NotificationManager
@@ -141,7 +142,11 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 return if (uri.scheme == "https" && uri.host == host) {
-                    false
+                    if (uri.path == "/portal.html" || uri.path == "/customer.html") {
+                        val path = if (uri.path == "/portal.html") "/portal-v2741.html" else "/customer-v2741.html"
+                        view.loadUrl(uri.buildUpon().path(path).build().toString())
+                        true
+                    } else false
                 } else {
                     if (!request.isForMainFrame || !request.hasGesture()) return true
                     Toast.makeText(this@MainActivity, "Tautan eksternal dibuka melalui browser.", Toast.LENGTH_SHORT).show()
