@@ -1,4 +1,4 @@
-name: AWAPART66 V2743 STAGING TEST
+name: AWAPART66 V2743 PRODUCTION FINAL
 
 on:
   workflow_dispatch:
@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     defaults:
       run:
@@ -18,8 +19,8 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Validate staging branch
-        run: test "$GITHUB_REF_NAME" = "v2743-staging"
+      - name: Validate production branch
+        run: test "$GITHUB_REF_NAME" = "v2743-production"
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -32,12 +33,57 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build test APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+      - name: Validate version and SDK
+        run: |
+          set -e
+          grep -F "versionName '2.7.43'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+51$' app/build.gradle
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -s app/google-services.json
+          grep -F 'private val host = "awapart66.com"' app/src/main/java/id/co/awapart66/app/MainActivity.kt
+          ! grep -F staging.awapart66.com app/src/main/java/id/co/awapart66/app/MainActivity.kt
 
-      - name: Upload test APK
+      - name: Prepare release signing
+        env:
+          AW66_KEYSTORE_B64: ${{ secrets.AW66_KEYSTORE_B64 }}
+        run: |
+          set -e
+          umask 077
+          test -n "$AW66_KEYSTORE_B64"
+          printf '%s' "$AW66_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/awapart66-release.jks"
+          test -s "$RUNNER_TEMP/awapart66-release.jks"
+          echo "AW66_KEYSTORE_PATH=$RUNNER_TEMP/awapart66-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed APK and AAB
+        env:
+          AW66_STORE_PASSWORD: ${{ secrets.AW66_STORE_PASSWORD }}
+          AW66_KEY_ALIAS: ${{ secrets.AW66_KEY_ALIAS }}
+          AW66_KEY_PASSWORD: ${{ secrets.AW66_KEY_PASSWORD }}
+        run: |
+          set -e
+          test -n "$AW66_STORE_PASSWORD"
+          test -n "$AW66_KEY_ALIAS"
+          test -n "$AW66_KEY_PASSWORD"
+          gradle --no-daemon clean :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Verify APK and AAB
+        run: |
+          set -e
+          test -s app/build/outputs/apk/release/app-release.apk
+          test -s app/build/outputs/bundle/release/app-release.aab
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+
+      - name: Upload final APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-V2743-TEST
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: AWAPART66-v2743-PRODUCTION-SIGNED-FINAL
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Cleanup signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/awapart66-release.jks"
