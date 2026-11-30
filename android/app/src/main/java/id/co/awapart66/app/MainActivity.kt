@@ -105,11 +105,32 @@ class MainActivity : ComponentActivity() {
         action("Admin & Super Admin") { enter(homeUrl, "Admin") }
         label("Akses terakhir: " + (prefs.getString("last_role", "-") ?: "-"), 13f, Color.LTGRAY)
         action("Periksa pembaruan") { checkUpdate(true) }
+        action("Aktifkan Notifikasi") { enableNotifications() }
         action("Bantuan WhatsApp") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/6285785402106"))) } catch (_: Exception) {} }
         label("Anda nyaman kami senang", 15f, gold)
-        label("PT AWAPART SUKSES BERSAMA • 2.7.43", 12f, Color.LTGRAY)
+        label("PT AWAPART SUKSES BERSAMA • " + (packageManager.getPackageInfo(packageName, 0).versionName ?: ""), 12f, Color.LTGRAY)
         scroll.addView(panel)
         return scroll
+    }
+
+    private fun enableNotifications() {
+        val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 6601)
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 24 && manager.areNotificationsEnabled()) {
+            Toast.makeText(this, "Notifikasi sudah aktif", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = if (android.os.Build.VERSION.SDK_INT >= 26) {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))
+        }
+        startActivity(intent)
     }
 
     private fun checkUpdate(manual: Boolean = false) {
@@ -295,11 +316,13 @@ class MainActivity : ComponentActivity() {
         }
 
         if (
+            !prefs.getBoolean("notification_prompt_requested", false) &&
             android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(
                 android.Manifest.permission.POST_NOTIFICATIONS
             ) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
+            prefs.edit().putBoolean("notification_prompt_requested", true).apply()
             requestPermissions(
                 arrayOf(
                     android.Manifest.permission.POST_NOTIFICATIONS
