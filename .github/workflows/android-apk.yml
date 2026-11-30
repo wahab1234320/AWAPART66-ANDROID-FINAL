@@ -1,4 +1,4 @@
-name: AWAPART66 V2743 PRODUCTION FINAL
+name: AWAPART66 V27444 FIX PRODUCTION FINAL
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate production branch
-        run: test "$GITHUB_REF_NAME" = "v2743-production"
+        run: test "$GITHUB_REF_NAME" = "d42-fix-production-2.7.44"
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -36,8 +36,8 @@ jobs:
       - name: Validate version and SDK
         run: |
           set -e
-          grep -F "versionName '2.7.43'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+51$' app/build.gradle
+          grep -F "versionName '2.7.44'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+27445$' app/build.gradle
           test -d "$ANDROID_HOME/platforms/android-35"
           test -s app/google-services.json
           grep -F 'private val host = "awapart66.com"' app/src/main/java/id/co/awapart66/app/MainActivity.kt
@@ -77,7 +77,7 @@ jobs:
       - name: Upload final APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-v2743-PRODUCTION-SIGNED-FINAL
+          name: AWAPART66-v27444-FIX-PRODUCTION-SIGNED-FINAL
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
