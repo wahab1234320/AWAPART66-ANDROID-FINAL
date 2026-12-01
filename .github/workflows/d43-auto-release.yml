@@ -1,235 +1,112 @@
 name: D4.3 AWAPART66 AUTO RELEASE
-
 on:
   workflow_dispatch:
-
+    inputs:
+      mode:
+        description: Test existing production or publish a newer version
+        type: choice
+        options: [test, release]
+        default: test
 permissions:
   contents: read
-
 concurrency:
   group: awapart66-production-release
   cancel-in-progress: false
-
 jobs:
-  build:
+  release:
+    if: github.ref == 'refs/heads/v2747-production'
+    environment: production
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-
-    defaults:
-      run:
-        working-directory: android
-
+    timeout-minutes: 40
     steps:
-      - name: Checkout MASTER STABLE
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-
-      - name: Validate production branch
-        run: |
-          set -e
-          test "$GITHUB_REF" = "refs/heads/v2747-production"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v5
+        if: inputs.mode == 'release'
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
+        if: inputs.mode == 'release'
         with:
           gradle-version: '8.9'
-
-      - name: Validate version and SDK
-        run: |
-          set -e
-          grep -F "versionName '2.7.48'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+27480$' app/build.gradle
-          test -d "$ANDROID_HOME/platforms/android-35"
-          test -s app/google-services.json
-          grep -F 'private val host = "awapart66.com"' app/src/main/java/id/co/awapart66/app/MainActivity.kt
-          ! grep -F staging.awapart66.com app/src/main/java/id/co/awapart66/app/MainActivity.kt
-
-      - name: Prepare release signing
+      - name: Build signed newer release
+        if: inputs.mode == 'release'
+        working-directory: android
         env:
           AW66_KEYSTORE_B64: ${{ secrets.AW66_KEYSTORE_B64 }}
-        run: |
-          set -e
-          umask 077
-          test -n "$AW66_KEYSTORE_B64"
-          printf '%s' "$AW66_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/awapart66-release.jks"
-          test -s "$RUNNER_TEMP/awapart66-release.jks"
-          echo "AW66_KEYSTORE_PATH=$RUNNER_TEMP/awapart66-release.jks" >> "$GITHUB_ENV"
-
-      - name: Build signed APK and AAB
-        env:
           AW66_STORE_PASSWORD: ${{ secrets.AW66_STORE_PASSWORD }}
           AW66_KEY_ALIAS: ${{ secrets.AW66_KEY_ALIAS }}
           AW66_KEY_PASSWORD: ${{ secrets.AW66_KEY_PASSWORD }}
         run: |
-          set -e
-          test -n "$AW66_STORE_PASSWORD"
-          test -n "$AW66_KEY_ALIAS"
-          test -n "$AW66_KEY_PASSWORD"
-          gradle --no-daemon clean :app:assembleRelease :app:bundleRelease --stacktrace
-
-      - name: Verify APK and AAB
-        run: |
-          set -e
-          APK=app/build/outputs/apk/release/app-release.apk
-          AAB=app/build/outputs/bundle/release/app-release.aab
-
-          test -s "$APK"
-          test -s "$AAB"
-
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/apk-info.txt"
-
-          grep "^package:" "$RUNNER_TEMP/apk-info.txt" | grep -F "name='id.co.awapart66.app'"
-          grep "^package:" "$RUNNER_TEMP/apk-info.txt" | grep -F "versionCode='27480'"
-          grep "^package:" "$RUNNER_TEMP/apk-info.txt" | grep -F "versionName='2.7.48'"
-
-          jarsigner -verify "$AAB"
-
-          echo "FINAL APK V27480 VERIFIED OK"
-
-      - name: Prepare final release
-        run: |
-          set -e
-          mkdir -p ../release-v27480
-
-          cp app/build/outputs/apk/release/app-release.apk ../release-v27480/awapart66-v27480.apk
-
-          cp app/build/outputs/bundle/release/app-release.aab ../release-v27480/awapart66-v27480.aab
-
-          cd ../release-v27480
-
-          printf '%s\n' '{"versionCode":27480,"versionName":"2.7.48"}' > version.json
-
-          sha256sum awapart66-v27480.apk awapart66-v27480.aab version.json > SHA256SUMS
-
-          sha256sum -c SHA256SUMS
-
-      - name: Upload final APK and AAB
-        uses: actions/upload-artifact@v4
+          set -euo pipefail
+          umask 077
+          export AW66_KEYSTORE_PATH="$RUNNER_TEMP/awapart66-release.jks"
+          trap 'rm -f "$AW66_KEYSTORE_PATH"' EXIT
+          printf '%s' "$AW66_KEYSTORE_B64" | base64 -d > "$AW66_KEYSTORE_PATH"
+          test -s "$AW66_KEYSTORE_PATH"
+          grep -F 'private val host = "awapart66.com"' app/src/main/java/id/co/awapart66/app/MainActivity.kt
+          ! grep -F staging.awapart66.com app/src/main/java/id/co/awapart66/app/MainActivity.kt
+          gradle --no-daemon clean :app:assembleRelease :app:bundleRelease
+          mkdir -p ../release
+          cp app/build/outputs/apk/release/app-release.apk ../release/awapart66.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../release/awapart66.aab
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs ../release/awapart66.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ../release/awapart66.apk > "$RUNNER_TEMP/apk-info"
+          jarsigner -verify ../release/awapart66.aab
+          curl -fsS --max-time 30 "https://awapart66.com/download/version.json?check=$(date +%s)" > "$RUNNER_TEMP/current.json"
+          python3 - "$RUNNER_TEMP/apk-info" "$RUNNER_TEMP/current.json" <<'PY'
+          import json,re,sys
+          m=re.search(r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",open(sys.argv[1]).read(),re.M)
+          assert m and m[1]=='id.co.awapart66.app'
+          assert int(m[2])>json.load(open(sys.argv[2]))['versionCode'], 'INCREASE VERSION CODE FIRST'
+          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',m[3])
+          json.dump(dict(versionCode=int(m[2]),versionName=m[3]),open('../release/version.json','w'))
+          PY
+          cd ../release
+          sha256sum awapart66.apk awapart66.aab version.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'release'
         with:
-          name: AWAPART66-v27480-PRODUCTION-SIGNED-FINAL
-          path: release-v27480/
+          name: AWAPART66-SIGNED-RELEASE
+          path: release/
           if-no-files-found: error
           retention-days: 30
-
-      - name: Cleanup signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/awapart66-release.jks"
-
-  deploy-precheck:
-    needs: build
-    environment: production
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-
-    steps:
-      - name: Download verified release
-        uses: actions/download-artifact@v4
-        with:
-          name: AWAPART66-v27480-PRODUCTION-SIGNED-FINAL
-          path: release
-
-      - name: Verify release checksum
-        run: |
-          set -e
-          cd release
-          sha256sum -c SHA256SUMS
-
-      - name: Prepare Secure SSH
+      - name: Secure transfer and publication
         env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
-          set -e
-          umask 077
-          mkdir -p ~/.ssh
-
-          test -n "$VPS_SSH_KEY"
-          test -n "$VPS_KNOWN_HOSTS"
-
-          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/aw66
-          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
-
-          chmod 600 ~/.ssh/aw66 ~/.ssh/known_hosts
-
-          ssh-keygen -F aw66-production -f ~/.ssh/known_hosts >/dev/null
-
-          echo "SSH CONFIGURATION READY"
-
-      - name: Transfer APK using Secure Receiver
-        env:
+          MODE: ${{ inputs.mode }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-
-          test -n "$VPS_HOST"
-          test -n "$VPS_PORT"
-          test "$VPS_USER" = "aw66deploy"
-
-          SSH_OPTS=(
-            -i "$HOME/.ssh/aw66"
-            -p "$VPS_PORT"
-            -o HostKeyAlias=aw66-production
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
-            -o HostKeyAlgorithms=ssh-ed25519
-            -o StrictHostKeyChecking=yes
-            -o BatchMode=yes
-            -o IdentitiesOnly=yes
-            -o ConnectTimeout=15
-          )
-
-          TARGET="$VPS_USER@$VPS_HOST"
-          APK=release/awapart66-v27480.apk
-
-          echo "=== TEST SECURE RECEIVER ==="
-
-          RESULT=$(ssh -T "${SSH_OPTS[@]}" "$TARGET" precheck)
-
-          test "$RESULT" = "REMOTE ACCESS OK" || {
-            echo "ERROR: RECEIVER PRECHECK FAILED"
-            exit 1
-          }
-
-          echo "=== SECURE RECEIVER READY ==="
-
-          test -s "$APK"
-
-          LOCAL_SHA=$(sha256sum "$APK" | cut -d " " -f 1)
-
-          echo "=== START APK TRANSFER ==="
-
-          REMOTE_SHA=$(ssh -T "${SSH_OPTS[@]}" "$TARGET" receive-apk < "$APK")
-
-          echo "LOCAL SHA256: $LOCAL_SHA"
-          echo "REMOTE SHA256: $REMOTE_SHA"
-
-          [[ "$REMOTE_SHA" =~ ^[a-f0-9]{64}$ ]] || {
-            echo "ERROR: INVALID RECEIVER RESPONSE"
-            exit 1
-          }
-
-          test "$LOCAL_SHA" = "$REMOTE_SHA" || {
-            echo "ERROR: CHECKSUM MISMATCH"
-            exit 1
-          }
-
-          echo "=== APK TRANSFER SUCCESS ==="
-          echo "=== CHECKSUM MATCH SUCCESS ==="
-          echo "=== PRODUCTION UNCHANGED ==="
-          echo "=== D4.3 DEPLOY PRECHECK SUCCESS ==="
-
-      - name: Cleanup SSH key
-        if: always()
-        run: rm -f ~/.ssh/aw66
+          umask 077
+          test "$VPS_USER" = aw66deploy
+          mkdir -p ~/.ssh
+          trap 'rm -f ~/.ssh/aw66' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/aw66
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/aw66 ~/.ssh/known_hosts
+          SSH=(ssh -T -i "$HOME/.ssh/aw66" -p "$VPS_PORT" -o HostKeyAlias=aw66-production -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 "$VPS_USER@$VPS_HOST")
+          test "$("${SSH[@]}" precheck)" = 'REMOTE ACCESS OK'
+          if [[ "$MODE" = test ]]; then
+            mkdir -p release
+            curl -fsS --max-time 90 "https://awapart66.com/download/awapart66.apk?test=$(date +%s)" -o release/awapart66.apk
+          else
+            (cd release; sha256sum -c SHA256SUMS)
+          fi
+          HASH=$(sha256sum release/awapart66.apk | cut -d ' ' -f1)
+          test "$("${SSH[@]}" receive-apk < release/awapart66.apk)" = "$HASH"
+          if [[ "$MODE" = test ]]; then
+            RESULT=$("${SSH[@]}" release-check)
+            printf '%s\n' "$RESULT"
+            grep -F 'SAME VERSION AND CHECKSUM OK' <<< "$RESULT"
+            echo 'FINAL INTEGRATION TEST SUCCESS'
+          else
+            RESULT=$(printf '%s\n' "$HASH" | "${SSH[@]}" release-publish)
+            printf '%s\n' "$RESULT"
+            grep -F 'AUTO RELEASE SUCCESS' <<< "$RESULT"
+          fi
