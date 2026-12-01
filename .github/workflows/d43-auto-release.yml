@@ -24,7 +24,7 @@ jobs:
       - name: Checkout MASTER STABLE
         uses: actions/checkout@v4
         with:
-          ref: v2747-production
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Validate production branch
@@ -154,8 +154,8 @@ jobs:
           umask 077
           mkdir -p ~/.ssh
 
-          test -n "$VPS_SSH_KEY"
-          test -n "$VPS_KNOWN_HOSTS"
+          test -n "$VPS_SSH_KEY" || { echo "ERROR: SSH KEY EMPTY"; exit 1; }
+          test -n "$VPS_KNOWN_HOSTS" || { echo "ERROR: KNOWN HOSTS EMPTY"; exit 1; }
 
           printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/aw66
           printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
@@ -164,7 +164,7 @@ jobs:
 
           ssh-keygen -F aw66-production -f ~/.ssh/known_hosts >/dev/null
 
-          echo "SSH CONFIGURATION READY"
+          echo "=== SSH CONFIGURATION READY ==="
 
       - name: Transfer APK and verify VPS
         env:
@@ -174,9 +174,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -n "$VPS_HOST"
-          test -n "$VPS_PORT"
-          test "$VPS_USER" = "aw66deploy"
+          echo "=== CHECK VPS SECRETS ==="
+
+          test -n "$VPS_HOST" || { echo "ERROR: VPS_HOST EMPTY"; exit 1; }
+          test -n "$VPS_PORT" || { echo "ERROR: VPS_PORT EMPTY"; exit 1; }
+          test "$VPS_USER" = "aw66deploy" || { echo "ERROR: VPS_USER MISMATCH"; exit 1; }
+
+          echo "=== VPS SECRETS VALID ==="
 
           SSH_OPTS=(
             -i "$HOME/.ssh/aw66"
@@ -192,9 +196,25 @@ jobs:
 
           TARGET="$VPS_USER@$VPS_HOST"
 
+          echo "=== TEST SSH CONNECTION ==="
+
+          ssh -T "${SSH_OPTS[@]}" "$TARGET" '
+            set -eu
+            test "$(id -un)" = "aw66deploy"
+            test -d /opt/awapart66-auto-release/incoming
+            test -w /opt/awapart66-auto-release/incoming
+            echo "REMOTE ACCESS OK"
+          ' || { echo "ERROR: SSH OR REMOTE ACCESS FAILED"; exit 1; }
+
+          echo "=== SSH CONNECTION SUCCESS ==="
+
+          test -s release/awapart66-v27470.apk || { echo "ERROR: LOCAL APK NOT FOUND"; exit 1; }
+
           LOCAL_SHA=$(sha256sum release/awapart66-v27470.apk | awk '{print $1}')
 
-          REMOTE_SHA=$(ssh "${SSH_OPTS[@]}" "$TARGET" '
+          echo "=== START APK TRANSFER ==="
+
+          REMOTE_SHA=$(ssh -T "${SSH_OPTS[@]}" "$TARGET" '
             set -eu
             umask 077
             cd /opt/awapart66-auto-release/incoming
@@ -204,15 +224,15 @@ jobs:
             test -s "$TMP"
             mv -f "$TMP" github-candidate-v27470.apk
             sha256sum github-candidate-v27470.apk | cut -d " " -f 1
-          ' < release/awapart66-v27470.apk)
+          ' < release/awapart66-v27470.apk) || { echo "ERROR: APK TRANSFER FAILED"; exit 1; }
 
-          test "$LOCAL_SHA" = "$REMOTE_SHA"
+          echo "=== APK TRANSFER COMPLETE ==="
 
-          echo "SECURE SSH SUCCESS"
-          echo "APK TRANSFER SUCCESS"
-          echo "CHECKSUM MATCH SUCCESS"
-          echo "PRODUCTION UNCHANGED"
-          echo "D4.3 DEPLOY PRECHECK SUCCESS"
+          test "$LOCAL_SHA" = "$REMOTE_SHA" || { echo "ERROR: CHECKSUM MISMATCH"; exit 1; }
+
+          echo "=== CHECKSUM MATCH SUCCESS ==="
+          echo "=== PRODUCTION UNCHANGED ==="
+          echo "=== D4.3 DEPLOY PRECHECK SUCCESS ==="
 
       - name: Cleanup SSH key
         if: always()
