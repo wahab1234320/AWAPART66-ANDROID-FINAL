@@ -1,0 +1,55 @@
+name: D4.3 PRODUCTION KEY TEST
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-key-test:
+    if: github.ref == 'refs/heads/v2747-production'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 10
+
+    steps:
+      - name: Test Production SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          mkdir -p ~/.ssh
+          trap 'rm -f ~/.ssh/aw66' EXIT
+
+          test -n "$VPS_SSH_KEY"
+          test -n "$VPS_KNOWN_HOSTS"
+          test "$VPS_USER" = "aw66deploy"
+
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/aw66
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/aw66 ~/.ssh/known_hosts
+
+          RESULT=$(ssh -T \
+            -i ~/.ssh/aw66 \
+            -p "$VPS_PORT" \
+            -o HostKeyAlias=aw66-production \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o StrictHostKeyChecking=yes \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o ConnectTimeout=15 \
+            "$VPS_USER@$VPS_HOST" precheck)
+
+          test "$RESULT" = "REMOTE ACCESS OK"
+
+          echo "PRODUCTION SSH KEY TEST SUCCESS"
+          echo "PRODUCTION UNCHANGED"
