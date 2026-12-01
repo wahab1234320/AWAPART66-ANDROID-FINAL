@@ -1,3 +1,4 @@
+
 name: D4.3 AWAPART66 AUTO RELEASE
 
 on:
@@ -5,6 +6,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: awapart66-production-release
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -16,14 +21,16 @@ jobs:
         working-directory: android
 
     steps:
-      - name: Checkout source
+      - name: Checkout MASTER STABLE
         uses: actions/checkout@v4
         with:
-          ref: d43-auto-release
+          ref: v2747-production
           persist-credentials: false
 
       - name: Validate production branch
-        run: test "$(git rev-parse HEAD)" = "$(git rev-parse origin/d43-auto-release)"
+        run: |
+          test "$GITHUB_REF" = "refs/heads/v2747-production"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/v2747-production)"
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -39,8 +46,8 @@ jobs:
       - name: Validate version and SDK
         run: |
           set -e
-          grep -F "versionName '2.7.43'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+51$' app/build.gradle
+          grep -F "versionName '2.7.47'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+27470$' app/build.gradle
           test -d "$ANDROID_HOME/platforms/android-35"
           test -s app/google-services.json
           grep -F 'private val host = "awapart66.com"' app/src/main/java/id/co/awapart66/app/MainActivity.kt
@@ -72,18 +79,44 @@ jobs:
       - name: Verify APK and AAB
         run: |
           set -e
-          test -s app/build/outputs/apk/release/app-release.apk
-          test -s app/build/outputs/bundle/release/app-release.aab
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
-          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+          APK=app/build/outputs/apk/release/app-release.apk
+          AAB=app/build/outputs/bundle/release/app-release.aab
+
+          test -s "$APK"
+          test -s "$AAB"
+
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/apk-info.txt"
+
+          grep "^package:" "$RUNNER_TEMP/apk-info.txt" | grep -F "name='id.co.awapart66.app'"
+          grep "^package:" "$RUNNER_TEMP/apk-info.txt" | grep -F "versionCode='27470'"
+          grep "^package:" "$RUNNER_TEMP/apk-info.txt" | grep -F "versionName='2.7.47'"
+
+          jarsigner -verify "$AAB"
+
+      - name: Prepare final release
+        run: |
+          set -e
+          mkdir -p ../release-v27470
+
+          cp app/build/outputs/apk/release/app-release.apk ../release-v27470/awapart66-v27470.apk
+
+          cp app/build/outputs/bundle/release/app-release.aab ../release-v27470/awapart66-v27470.aab
+
+          cd ../release-v27470
+
+          printf '%s\n' '{"versionCode":27470,"versionName":"2.7.47"}' > version.json
+
+          sha256sum awapart66-v27470.apk awapart66-v27470.aab version.json > SHA256SUMS
+
+          sha256sum -c SHA256SUMS
 
       - name: Upload final APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-v2743-PRODUCTION-SIGNED-FINAL
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
+          name: AWAPART66-v27470-PRODUCTION-SIGNED-FINAL
+          path: release-v27470/
           if-no-files-found: error
           retention-days: 30
 
@@ -91,3 +124,82 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/awapart66-release.jks"
 
+  deploy-precheck:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Download verified release
+        uses: actions/download-artifact@v4
+        with:
+          name: AWAPART66-v27470-PRODUCTION-SIGNED-FINAL
+          path: release
+
+      - name: Verify release checksum
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+
+      - name: Prepare Secure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -e
+          umask 077
+          mkdir -p ~/.ssh
+          test -n "$VPS_SSH_KEY"
+          test -n "$VPS_KNOWN_HOSTS"
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/aw66
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/aw66 ~/.ssh/known_hosts
+          ssh-keygen -F aw66-production -f ~/.ssh/known_hosts >/dev/null
+
+      - name: Transfer APK and verify VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+
+          SSH_OPTS=(
+            -i "$HOME/.ssh/aw66"
+            -p "$VPS_PORT"
+            -o HostKeyAlias=aw66-production
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+            -o HostKeyAlgorithms=ssh-ed25519
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o ConnectTimeout=15
+          )
+
+          TARGET="$VPS_USER@$VPS_HOST"
+
+          LOCAL_SHA=$(sha256sum release/awapart66-v27470.apk | awk '{print $1}')
+
+          REMOTE_SHA=$(ssh "${SSH_OPTS[@]}" "$TARGET" '
+            set -eu
+            umask 077
+            cd /opt/awapart66-auto-release/incoming
+            TMP=$(mktemp candidate-XXXXXXXX.apk)
+            trap "rm -f \"$TMP\"" EXIT
+            cat > "$TMP"
+            test -s "$TMP"
+            sha256sum "$TMP" | cut -d " " -f 1
+            mv -f "$TMP" github-candidate-v27470.apk
+          ' < release/awapart66-v27470.apk)
+
+          test "$LOCAL_SHA" = "$REMOTE_SHA"
+
+          echo "SECURE SSH SUCCESS"
+          echo "APK TRANSFER SUCCESS"
+          echo "CHECKSUM MATCH SUCCESS"
+          echo "PRODUCTION UNCHANGED"
+          echo "D4.3 DEPLOY PRECHECK SUCCESS"
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f ~/.ssh/aw66
