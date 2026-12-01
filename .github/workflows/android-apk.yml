@@ -64,18 +64,21 @@ jobs:
           test -n "$AW66_KEY_PASSWORD"
           gradle --no-daemon clean :app:assembleRelease :app:bundleRelease --stacktrace
 
-      - name: Verify APK and AAB
+      - name: Verify final release
         run: |
           set -euo pipefail
+
           APK=app/build/outputs/apk/release/app-release.apk
           AAB=app/build/outputs/bundle/release/app-release.aab
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+
           test -s "$APK"
           test -s "$AAB"
 
-          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          unzip -tq "$APK"
+          unzip -tq "$AAB"
 
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
-
           jarsigner -verify "$AAB"
 
           INFO=$("$TOOLS/aapt" dump badging "$APK")
@@ -84,7 +87,14 @@ jobs:
           echo "$INFO" | grep -F "versionCode='27470'"
           echo "$INFO" | grep -F "versionName='2.7.47'"
 
-          sha256sum "$APK" "$AAB"
+          mkdir -p final-release
+
+          cp "$APK" final-release/AWAPART66-V27470.apk
+          cp "$AAB" final-release/AWAPART66-V27470.aab
+
+          cd final-release
+          sha256sum *.apk *.aab > SHA256SUMS
+          sha256sum -c SHA256SUMS
 
           echo "V27470 VERIFIED OK"
 
@@ -92,9 +102,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AWAPART66-V27470-SIGNED-FINAL
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
+          path: android/final-release/
           if-no-files-found: error
           retention-days: 30
 
