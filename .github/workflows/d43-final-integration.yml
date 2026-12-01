@@ -1,0 +1,96 @@
+name: D4.3 FINAL INTEGRATION TEST
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: awapart66-production-release
+  cancel-in-progress: false
+
+jobs:
+  final-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Prepare Secure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+
+          test -n "$VPS_SSH_KEY"
+          test -n "$VPS_KNOWN_HOSTS"
+
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/aw66
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/aw66 ~/.ssh/known_hosts
+
+          ssh-keygen -F aw66-production -f ~/.ssh/known_hosts >/dev/null
+
+          echo "SECURE SSH READY"
+
+      - name: Test Final Release Engine
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+
+          test "$GITHUB_REF" = "refs/heads/main"
+          test -n "$VPS_HOST"
+          test -n "$VPS_PORT"
+          test "$VPS_USER" = "aw66deploy"
+
+          SSH_OPTS=(
+            -i "$HOME/.ssh/aw66"
+            -p "$VPS_PORT"
+            -o HostKeyAlias=aw66-production
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+            -o HostKeyAlgorithms=ssh-ed25519
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o ConnectTimeout=15
+          )
+
+          TARGET="$VPS_USER@$VPS_HOST"
+
+          RESULT=$(ssh -T "${SSH_OPTS[@]}" "$TARGET" precheck)
+
+          test "$RESULT" = "REMOTE ACCESS OK"
+
+          echo "SECURE RECEIVER OK"
+
+          RESULT=$(ssh -T "${SSH_OPTS[@]}" "$TARGET" release-check)
+
+          printf '%s\n' "$RESULT"
+
+          grep -F "SIGNATURE MATCH OK" <<< "$RESULT"
+          grep -F "PACKAGE AND VERSION OK" <<< "$RESULT"
+          grep -F "SAME VERSION AND CHECKSUM OK" <<< "$RESULT"
+          grep -F "PRODUCTION UNCHANGED" <<< "$RESULT"
+
+          echo "D4.3 FINAL INTEGRATION SUCCESS"
+
+      - name: Verify Public Production
+        run: |
+          set -euo pipefail
+
+          curl -fsS --max-time 30 \
+            "https://awapart66.com/download/version.json?check=$(date +%s)" \
+            > version.json
+
+          python3 -c 'import json; d=json.load(open("version.json")); assert d["versionCode"] == 27480; assert d["versionName"] == "2.7.48"; print("PUBLIC PRODUCTION V2.7.48 OK")'
+
+      - name: Cleanup SSH Key
+        if: always()
+        run: rm -f ~/.ssh/aw66
