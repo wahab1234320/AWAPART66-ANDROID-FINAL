@@ -1,5 +1,5 @@
 
-name: AWAPART66 V27470 FINAL BUILD
+name: AWAPART66 V27500 FINAL BUILD
 
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate branch
-        run: test "$GITHUB_REF_NAME" = "v2747-production"
+        run: test "$GITHUB_REF_NAME" = "v2748-mobile-premium"
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -37,8 +37,8 @@ jobs:
       - name: Validate version
         run: |
           set -e
-          grep -F "versionName '2.7.47'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+27470$' app/build.gradle
+          grep -F "versionName '2.7.50'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+27500$' app/build.gradle
           test -s app/google-services.json
 
       - name: Prepare release signing
@@ -84,24 +84,24 @@ jobs:
           INFO=$("$TOOLS/aapt" dump badging "$APK")
           echo "$INFO" | grep "^package:"
           echo "$INFO" | grep -F "name='id.co.awapart66.app'"
-          echo "$INFO" | grep -F "versionCode='27470'"
-          echo "$INFO" | grep -F "versionName='2.7.47'"
+          echo "$INFO" | grep -F "versionCode='27500'"
+          echo "$INFO" | grep -F "versionName='2.7.50'"
 
           mkdir -p final-release
 
-          cp "$APK" final-release/AWAPART66-V27470.apk
-          cp "$AAB" final-release/AWAPART66-V27470.aab
+          cp "$APK" final-release/AWAPART66-V27500.apk
+          cp "$AAB" final-release/AWAPART66-V27500.aab
 
           cd final-release
           sha256sum *.apk *.aab > SHA256SUMS
           sha256sum -c SHA256SUMS
 
-          echo "V27470 VERIFIED OK"
+          echo "V27500 VERIFIED OK"
 
       - name: Upload final APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-V27470-SIGNED-FINAL
+          name: AWAPART66-V27500-SIGNED-FINAL
           path: android/final-release/
           if-no-files-found: error
           retention-days: 30
