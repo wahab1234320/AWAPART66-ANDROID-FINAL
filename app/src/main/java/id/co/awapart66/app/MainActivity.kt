@@ -71,7 +71,8 @@ class MainActivity : ComponentActivity() {
         }
         labels.forEachIndexed { i, label ->
             val tab = TextView(this).apply {
-                text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(gold)
+                text = label; textSize = 11f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(36,52,77)); cornerRadius = dp(12).toFloat() }
                 setOnClickListener {
                     when(kind) {
                         "admin", "operational", "super" -> when(i) {
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            nav.addView(tab, LinearLayout.LayoutParams(0,dp(58),1f))
+            nav.addView(tab, LinearLayout.LayoutParams(0,dp(48),1f).apply { setMargins(dp(3),dp(4),dp(3),dp(4)) })
         }
     }
     private fun portalTab(tab: String) {
@@ -156,6 +157,9 @@ class MainActivity : ComponentActivity() {
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = false
+        webView.settings.textZoom = 100
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = true
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -176,7 +180,7 @@ class MainActivity : ComponentActivity() {
                     view.evaluateJavascript("""(function(){const r=document.getElementById('role');if(r){r.value=$chosen;r.disabled=true;}const h=document.querySelector('#loginPanel h2');if(h)h.textContent=$chosen==='admin'?'Masuk Admin':'Masuk Pemilik Properti';})()""", null)
                 }
                 if (!Uri.parse(url).path.orEmpty().contains("portal.html")) {
-                    view.evaluateJavascript("""(function(){if(document.getElementById('aw241-style'))return;const s=document.createElement('style');s.id='aw241-style';s.textContent='@media(max-width:720px){body{overflow-x:hidden}img{max-width:100%} .hero h1{font-size:clamp(24px,6vw,32px)!important;line-height:1.15!important} .hero{min-height:0!important;padding:20px!important} .hero p{font-size:15px!important;line-height:1.5!important} input,select,textarea{max-width:100%;box-sizing:border-box}}';document.head.appendChild(s);})();""", null)
+                    view.evaluateJavascript("""(function(){if(document.getElementById('aw241-style'))return;const s=document.createElement('style');s.id='aw241-style';s.textContent='@media(max-width:720px){body{overflow-x:hidden}img{max-width:100%} .card,.unit-card,.room-card{min-width:0!important;border-radius:14px!important} .unit-card img,.room-card img{max-height:210px;object-fit:cover} .unit-card h2,.room-card h2{font-size:18px!important} .unit-card h3,.room-card h3{font-size:16px!important} .hero h1{font-size:clamp(24px,6vw,32px)!important;line-height:1.15!important} .hero{min-height:0!important;padding:20px!important} .hero p{font-size:15px!important;line-height:1.5!important} input,select,textarea{max-width:100%;box-sizing:border-box}}';document.head.appendChild(s);})();""", null)
                     pendingSection?.let { pendingSection = null; activateSection(it) }
                 }
             }
@@ -251,12 +255,12 @@ class MainActivity : ComponentActivity() {
         header = TextView(this).apply {
             text = "AWAPART 66  •  APARTMENT RENTAL"
             setTextColor(gold)
-            textSize = 13f
+            textSize = 12f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16),0,dp(16),0)
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        layout.addView(header, LinearLayout.LayoutParams(-1,dp(44)))
+        layout.addView(header, LinearLayout.LayoutParams(-1,dp(36)))
         header.visibility = View.GONE
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
         layout.addView(progress, LinearLayout.LayoutParams(-1,dp(3)))
