@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = false
         webView.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = true
@@ -119,8 +121,11 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                if (Uri.parse(url).host != host || failed) return
+                if (Uri.parse(url).host != host || Uri.parse(url).scheme != "https" || failed) return
                 progress.visibility = View.GONE
+                if (Uri.parse(url).path == "/customer.html") {
+                    view.evaluateJavascript("""(function(){let s=document.getElementById('aw-mobile-premium');if(!s){s=document.createElement('style');s.id='aw-mobile-premium';document.head.appendChild(s);}s.textContent='@media(max-width:720px){body{overflow-x:hidden}img{max-width:100%} .hero{min-height:0!important;padding:16px!important} .hero h1{font-size:clamp(22px,6vw,30px)!important} .unit-card,.room-card{min-width:0!important;border-radius:14px!important} .unit-card img,.room-card img{max-height:210px;object-fit:cover} .unit-card h2,.room-card h2{font-size:18px!important} input,select,textarea{max-width:100%;box-sizing:border-box}}';})();""", null)
+                }
             }
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 failed = false
